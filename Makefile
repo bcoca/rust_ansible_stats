@@ -1,4 +1,4 @@
-.PHONY: all clean build debug release
+.PHONY: all clean build debug release test
 
 all: clean build
 
@@ -13,3 +13,6 @@ debug:
 
 release:
 	cargo build --release
+
+test:
+	cargo test
