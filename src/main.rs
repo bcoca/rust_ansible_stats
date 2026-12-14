@@ -1,3 +1,4 @@
+<<<<<<< Updated upstream
 /// Returns stat and other info about a file, compatible with ansible.builtin.stat.
 use chrono::Local;
 use nix::unistd::{AccessFlags, access};
@@ -20,6 +21,23 @@ use sha2::{Digest, Sha224, Sha256, Sha384, Sha512};
 const DATE_FORMAT_STR: &str = "%Y-%m-%d  %H:%M:%S";
 
 const CHECKSUM_ALGORITHMS: [&str; 6] = ["md5", "sha1", "sha224", "sha256", "sha384", "sha512"];
+=======
+//! Returns stat and other info about a file.
+//!
+//! The output follows `ansible.builtin.stat` on POSIX systems and
+//! `ansible.windows.win_stat` on Windows.
+
+// `ModuleArgs!` generates a constructor with one argument per option, and this
+// module intentionally exposes the union of stat's and win_stat's options.
+#![allow(clippy::too_many_arguments)]
+
+use ansible_utils::prelude::*;
+#[cfg(unix)]
+use serde::Serialize;
+
+mod checksum;
+mod platform;
+>>>>>>> Stashed changes
 
 // TODO: move to common lib
 fn d_true() -> bool {
@@ -60,6 +78,7 @@ struct ModuleArgs {
     #[serde(alias = "_ansible_module_name", default)]
     module_name: String,
 
+<<<<<<< Updated upstream
     // common
     #[serde(alias = "_ansible_check_mode", default = "d_false")]
     check_mode: bool,
@@ -141,55 +160,35 @@ impl ModuleArgs {
         serde_json::from_str(&contents).map_err(|error| {
             format!("Unable to parse the provided arguments file ({path:?}) as JSON: {error}")
         })
+=======
+        // "checksum" and "checksum_algo" are aliases for the algorithm, not a bool.
+        #[serde(alias = "checksum", alias = "checksum_algo", default = "d_sha1")]
+        checksum_algorithm: String,
+        #[serde(alias = "attr", alias = "attributes", default = "d_true")]
+        get_attributes: bool,
+        #[serde(default = "d_true")]
+        get_checksum: bool,
+        // `win_stat` option; `ansible.builtin.stat` always includes the size.
+        #[serde(default = "d_true")]
+        get_size: bool,
+        #[serde(
+            alias = "mime",
+            alias = "mime_type",
+            alias = "mime-type",
+            default = "d_true"
+        )]
+        get_mime: bool,
+        #[serde(default)]
+        get_selinux_context: bool,
+>>>>>>> Stashed changes
     }
 }
 
-// used to turn attribute flags to list, using phf to create constant/static hashmap
-static FILE_ATTRIBUTES: phf::Map<&'static str, &'static str> = phf_map! {
-    "A" => "noatime",
-    "a" => "append",
-    "c" => "compressed",
-    "C" => "nocow",
-    "d" => "nodump",
-    "D" => "dirsync",
-    "e" => "extents",
-    "E" => "encrypted",
-    "h" => "blocksize",
-    "i" => "immutable",
-    "I" => "indexed",
-    "j" => "journalled",
-    "N" => "inline",
-    "s" => "zero",
-    "S" => "synchronous",
-    "t" => "notail",
-    "T" => "blockroot",
-    "u" => "undelete",
-    "X" => "compressedraw",
-    "Z" => "compresseddirty",
-};
-
-#[derive(Serialize, Default)]
-struct MimeInfo {
-    mimetype: String,
-    charset: String,
-}
-
-#[derive(Serialize, Default)]
-struct AttributesInfo {
-    version: Option<String>,
-    attributes: Vec<String>,
-    attr_flags: String,
-}
-
-#[derive(Serialize, Default)]
-struct LinkInfo {
-    lnk_source: String,
-    lnk_target: String,
-}
-
-#[derive(Serialize, Default)]
-struct StatInfo {
+#[cfg(unix)]
+#[derive(Serialize)]
+struct MissingStat {
     exists: bool,
+<<<<<<< Updated upstream
     #[serde(skip_serializing_if = "Option::is_none")]
     path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -335,23 +334,53 @@ fn main() {
             ..Default::default()
         }),
         Err(CollectError::Fatal(error)) => fail_json(&error),
+=======
+}
+
+fn main() {
+    let params = ModuleArgs::load_or_exit();
+    let mut result = ModuleResult::for_args(params.ansible());
+    let os = platform::detect();
+    result.debug(format!("initialized (os: {})", os.name()));
+
+    if let Err(error) = validate_args(&params, os) {
+        result.fail_json(error);
+    }
+
+    match platform::collect(os, &params) {
+        Ok(collected) => {
+            for warning in collected.warnings {
+                result.warn(warning);
+            }
+            result.set("stat", collected.stat);
+        }
+        #[cfg(unix)]
+        Err(platform::CollectError::NotFound) => {
+            result.set("stat", MissingStat { exists: false });
+        }
+        Err(platform::CollectError::Fatal(error)) => result.fail_json(error),
+>>>>>>> Stashed changes
     }
 }
 
-fn validate_args(params: &ModuleArgs) -> Result<(), String> {
+fn validate_args(params: &ModuleArgs, os: platform::Os) -> Result<(), String> {
     if params.path.is_empty() {
         return Err("missing required arguments: path".to_string());
     }
-    if !CHECKSUM_ALGORITHMS.contains(&params.checksum_algorithm.as_str()) {
+
+    let algorithms = os.checksum_algorithms();
+    if !algorithms.contains(&params.checksum_algorithm.as_str()) {
         return Err(format!(
             "value of checksum_algorithm must be one of: {}, got: {}",
-            CHECKSUM_ALGORITHMS.join(", "),
+            algorithms.join(", "),
             params.checksum_algorithm
         ));
     }
+
     Ok(())
 }
 
+<<<<<<< Updated upstream
 fn collect(path: &Path, params: &ModuleArgs) -> Result<StatInfo, CollectError> {
     let metadata = match if params.follow {
         fs::metadata(path)
@@ -787,60 +816,49 @@ fn fail_json(message: &str) -> ! {
     process::exit(1);
 }
 
+=======
+>>>>>>> Stashed changes
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn parses_mime_output() {
-        let info = parse_mime("/tmp/file: text/plain; charset=us-ascii\n").unwrap();
-        assert_eq!(info.mimetype, "text/plain");
-        assert_eq!(info.charset, "us-ascii");
-
-        assert!(parse_mime("/tmp/file: text/plain\n").is_none());
+    fn args(path: &str, algorithm: &str) -> ModuleArgs {
+        ModuleArgs::new(
+            path.to_string(),
+            false,
+            algorithm.to_string(),
+            true,
+            true,
+            true,
+            true,
+            false,
+        )
     }
 
     #[test]
-    fn parses_lsattr_output() {
-        let (version, flags) = parse_lsattr("12 ------------------ /tmp/file").unwrap();
-        assert_eq!(version.as_deref(), Some("12"));
-        assert_eq!(flags, "");
-
-        let (version, flags) = parse_lsattr("12 -------------e----- /tmp/file").unwrap();
-        assert_eq!(version.as_deref(), Some("12"));
-        assert_eq!(flags, "e");
+    fn unix_accepts_sha224() {
+        assert!(validate_args(&args("/tmp/file", "sha224"), platform::Os::Unix).is_ok());
     }
 
     #[test]
-    fn normalizes_paths() {
-        assert_eq!(normalize_path(Path::new("/a/./b/../c")), Path::new("/a/c"));
-        assert_eq!(normalize_path(Path::new("/")), Path::new("/"));
-        assert_eq!(normalize_path(Path::new("/a/../../b")), Path::new("/b"));
-    }
-
-    #[test]
-    fn expands_environment_variables() {
-        if let Ok(home) = env::var("HOME") {
-            assert_eq!(expand_env_vars("$HOME/file"), format!("{home}/file"));
-            assert_eq!(expand_env_vars("${HOME}/file"), format!("{home}/file"));
-        }
-        assert_eq!(
-            expand_env_vars("$STAT_TEST_VARIABLE_THAT_DOES_NOT_EXIST/file"),
-            "$STAT_TEST_VARIABLE_THAT_DOES_NOT_EXIST/file"
+    fn windows_rejects_sha224() {
+        let error = validate_args(&args(r"C:\file", "sha224"), platform::Os::Windows).unwrap_err();
+        assert!(
+            error.contains("md5, sha1, sha256, sha384, sha512"),
+            "{error}"
         );
+        assert!(error.ends_with("got: sha224"), "{error}");
     }
 
     #[test]
-    fn expands_tilde() {
-        if let Ok(home) = env::var("HOME") {
-            assert_eq!(expand_path("~"), home);
-            assert_eq!(expand_path("~/file"), format!("{home}/file"));
-        }
+    fn rejects_unknown_checksum_algorithm() {
+        assert!(validate_args(&args("/tmp/file", "sha999"), platform::Os::Unix).is_err());
+        assert!(validate_args(&args(r"C:\file", "sha999"), platform::Os::Windows).is_err());
     }
 
     #[test]
-    fn converts_timespec_to_float() {
-        assert_eq!(timestamp(1, 500_000_000), 1.5);
-        assert_eq!(timestamp(-1, 0), -1.0);
+    fn requires_a_path() {
+        let error = validate_args(&args("", "sha1"), platform::Os::Unix).unwrap_err();
+        assert!(error.contains("path"), "{error}");
     }
 }

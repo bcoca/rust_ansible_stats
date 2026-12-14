@@ -1,3 +1,5 @@
+#![cfg(unix)]
+
 use serde_json::{json, Value};
 use std::env;
 use std::fs;
@@ -512,6 +514,19 @@ fn invalid_checksum_algorithm_fails() {
             .unwrap()
             .contains("checksum_algorithm")
     );
+}
+
+#[test]
+fn accepts_win_stat_get_size_option_on_posix() {
+    let dir = TempDir::new();
+    let path = dir.path().join("file.txt");
+    fs::write(&path, b"hello\n").unwrap();
+
+    // `get_size` belongs to win_stat; ansible.builtin.stat always reports size,
+    // so the option is accepted and ignored here.
+    let result = run_args(&stat_args_with(&path, json!({"get_size": false})));
+    assert_ok(&result);
+    assert_eq!(stat(&result)["size"].as_u64(), Some(6));
 }
 
 #[test]

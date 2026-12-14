@@ -7,17 +7,34 @@ authors = ["Brian Coca <devnull@spamhere.com>"]
 [dependencies]
 chrono = "0.4.40"
 md-5 = "0.10.6"
-nix = {version = "0.29.0", features = ["fs"]}
-phf = {version = "0.11.3", features = ["macros"]}
 serde = { version = "1.0", features = ["derive"]}
 serde_json = { version = "1.0", features = ["preserve_order"]}
 sha1 = "0.10.6"
 sha2 = "0.10.8"
+
+[target.'cfg(unix)'.dependencies]
+nix = {version = "0.29.0", features = ["fs"]}
+phf = {version = "0.11.3", features = ["macros"]}
 uzers = "0.12.1"
 #panic = 'abort'
 
+<<<<<<< Updated upstream
 #[dependencies.ansible_utils]
 #path = "../ansible_utils"
+=======
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_NetworkManagement_NetManagement",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+]}
+
+[dev-dependencies]
+serde_json = "1.0"
+>>>>>>> Stashed changes
 
 [profile.release]
 lto = true
